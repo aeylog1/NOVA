@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html xmlns:mso="urn:schemas-microsoft-com:office:office" xmlns:msdt="uuid:C2F41010-65B3-11d1-A29F-00AA00C14882">
+  <head>
+    <title>NOVA NPA Map</title>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="/app/static/fa-local.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+Thai:wght@300;400;500;600;700;800&display=swap" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="/app/static/map/map_styles.css?v=CACHE_BUILDER_VER_PLACEHOLDER">
+  
+<!--[if gte mso 9]><xml>
+<mso:CustomDocumentProperties>
+<mso:documentCategory msdt:dt="string">&#3629;&#3639;&#3656;&#3609;&#3654;</mso:documentCategory>
+<mso:PrimeAutofillMeta msdt:dt="string">{&quot;columns&quot;:{&quot;documentCategory&quot;:{&quot;hash&quot;:&quot;C49D5314416EA74B&quot;,&quot;ts&quot;:&quot;2026-11-27T08:53:59.7849263Z&quot;,&quot;v&quot;:3}}}</mso:PrimeAutofillMeta>
+</mso:CustomDocumentProperties>
+</xml><![endif]-->
+</head>
+  <body class="BODY_CLASS_PLACEHOLDER">
+    <div id="loader"><div class="spinner"></div> <span id="loader-text">กำลังโหลดและจัดเตรียมข้อมูลแผนที่...</span></div>
+    <div id="map"></div>
+    <!-- Instant pixel-aligned Thailand basemap backdrop (eliminates Frame-0 gray flash & tile pop-in on Tab 2 switch) -->
+    <div id="map-instant-backdrop-wrap" style="position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; display: none;">
+      <canvas id="map-instant-backdrop"></canvas>
+    </div>
+    <!-- Vector-Crisp SVG Boundary Overlay (Dashed District Lines) -->
+    <svg id="boundary-svg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; overflow: hidden;"></svg>
+    <!-- District & Subdistrict Centroid Name Badges -->
+    <div id="district-labels-container" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 25;"></div>
+
+    <!-- In-Map Realtime Floating Filter Bar (Top-Left) -->
+    <div id="map-filter-controls">
+      <div class="map-filter-controls-stack">
+        <!-- แถวที่ 1: ตัวกรองทำเลที่ตั้ง (จังหวัด | อำเภอ | ตำบล) แบบพิมพ์กรอก/ค้นหาได้ -->
+        <div class="map-location-group" id="map-location-group" title="เลือก/พิมพ์ค้นหาทำเลที่ตั้ง (จังหวัด / อำเภอ / ตำบล)">
+          <div class="map-loc-item combobox-container" id="combo-container-prov" title="เลือก/พิมพ์ค้นหาจังหวัด">
+            <i class="fa-solid fa-city" style="color: #10b981; font-size: 12px;"></i>
+            <input type="text" id="inmap-province-input" class="inmap-loc-input" placeholder="ทุกจังหวัด" autocomplete="off" onfocus="openCombobox('prov')" oninput="handleComboboxInput('prov', this)" onkeydown="handleComboboxKeydown('prov', event)" />
+            <i class="fa-solid fa-chevron-down combobox-chevron" id="combo-chevron-prov" onclick="toggleCombobox('prov')" title="เปิดรายการ"></i>
+            <div class="combobox-menu" id="combo-menu-prov" style="display: none;"></div>
+          </div>
+
+          <div class="loc-sep"></div>
+
+          <div class="map-loc-item combobox-container" id="combo-container-dist" title="เลือก/พิมพ์ค้นหาอำเภอ/เขต">
+            <i class="fa-solid fa-map-location-dot" style="color: #06b6d4; font-size: 12px;"></i>
+            <input type="text" id="inmap-district-input" class="inmap-loc-input" placeholder="ทุกอำเภอ/เขต" autocomplete="off" disabled onfocus="openCombobox('dist')" oninput="handleComboboxInput('dist', this)" onkeydown="handleComboboxKeydown('dist', event)" />
+            <i class="fa-solid fa-chevron-down combobox-chevron" id="combo-chevron-dist" onclick="toggleCombobox('dist')" title="เปิดรายการ"></i>
+            <div class="combobox-menu" id="combo-menu-dist" style="display: none;"></div>
+          </div>
+
+          <div class="loc-sep"></div>
+
+          <div class="map-loc-item combobox-container" id="combo-container-subdist" title="เลือก/พิมพ์ค้นหาตำบล/แขวง">
+            <i class="fa-solid fa-house-chimney" style="color: #8b5cf6; font-size: 12px;"></i>
+            <input type="text" id="inmap-subdistrict-input" class="inmap-loc-input" placeholder="ทุกตำบล/แขวง" autocomplete="off" disabled onfocus="openCombobox('subdist')" oninput="handleComboboxInput('subdist', this)" onkeydown="handleComboboxKeydown('subdist', event)" />
+            <i class="fa-solid fa-chevron-down combobox-chevron" id="combo-chevron-subdist" onclick="toggleCombobox('subdist')" title="เปิดรายการ"></i>
+            <div class="combobox-menu" id="combo-menu-subdist" style="display: none;"></div>
+          </div>
+        </div>
+
+        <!-- แถวที่ 2: รหัสทรัพย์ + โครงการ SAM (แบบพิมพ์ค้นหาได้) -->
+        <div class="map-filter-subrow">
+          <!-- In-Map Property ID Reference Search Input -->
+          <div class="map-location-group" id="map-prop-search-group" title="ค้นหารหัสทรัพย์สิน (Property ID) เพื่อปักหมุดอ้างอิง">
+            <div class="map-loc-item" style="gap: 5px;">
+              <i class="fa-solid fa-magnifying-glass" style="color: #059669; font-size: 11.5px;"></i>
+              <input type="text" id="inmap-prop-search-input" class="inmap-search-input" placeholder="ค้นหารหัสทรัพย์..." onkeydown="if(event.key==='Enter') searchPropertyIdAsReference(this.value)" />
+              <button type="button" class="inmap-search-btn" onclick="searchPropertyIdAsReference(document.getElementById('inmap-prop-search-input').value)" title="ค้นหาและปักหมุดอ้างอิง">
+                <i class="fa-solid fa-crosshairs"></i>
+              </button>
+              <button type="button" id="inmap-clear-search-btn" class="inmap-clear-btn" style="display: none;" onclick="clearInMapPropSearch()" title="ล้างรหัสทรัพย์">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- In-Map Custom Coordinate Input -->
+          <div class="map-location-group" id="map-coord-search-group" title="กรอกพิกัดเอง (ละติจูด, ลองจิจูด) เช่น 13.7563, 100.5018">
+            <div class="map-loc-item" style="gap: 5px;">
+              <i class="fa-solid fa-location-crosshairs" style="color: #10b981; font-size: 11.5px;"></i>
+              <input type="text" id="inmap-coord-input" class="inmap-search-input" placeholder="พิกัด ละติจูด, ลองจิจูด..." onkeydown="if(event.key==='Enter') searchCustomCoordinatesAsReference(this.value)" />
+              <button type="button" class="inmap-search-btn" onclick="searchCustomCoordinatesAsReference(document.getElementById('inmap-coord-input').value)" title="ปักหมุดจุดอ้างอิงตามพิกัดนี้">
+                <i class="fa-solid fa-arrow-right-to-bracket"></i>
+              </button>
+              <button type="button" id="inmap-save-coord-btn" class="inmap-save-btn" onclick="openSaveCoordinateModal()" title="บันทึกพิกัดอ้างอิงนี้">
+                <i class="fa-solid fa-bookmark"></i>
+              </button>
+              <button type="button" id="inmap-manage-coord-btn" class="inmap-manage-btn" onclick="openManageSavedCoordsModal()" title="จัดการพิกัดอ้างอิงที่บันทึกไว้">
+                <i class="fa-solid fa-gear"></i>
+              </button>
+              <button type="button" id="inmap-clear-coord-btn" class="inmap-clear-btn" style="display: none;" onclick="clearInMapCustomCoord()" title="ล้างพิกัด">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- แถวที่ 2.5: แถบปุ่มลัดพิกัดอ้างอิงที่บันทึกไว้ (Saved Coordinates Quick Pills) -->
+        <div class="saved-coords-bar" id="saved-coords-bar" style="display: none;">
+          <div class="saved-coords-scroll" id="saved-coords-container"></div>
+          <button type="button" class="saved-coords-manage-btn" id="saved-coords-manage-btn" onclick="openManageSavedCoordsModal()" title="จัดการพิกัดอ้างอิงที่บันทึกไว้">
+            <i class="fa-solid fa-gear"></i>
+            <span>จัดการ</span>
+          </button>
+        </div>
+
+        <!-- แถวที่ 3: ตัวกรองทั่วไป + ราคา & สเปก + โครงการ SAM -->
+        <div class="map-filter-subrow">
+          <button type="button" class="map-filter-toggle-btn" id="map-filter-toggle-btn" onclick="toggleFilterPanel()" title="กรองข้อมูลทั่วไป (บริษัท, ประเภททรัพย์, การขาย, อายุประกาศ)">
+            <i class="fa-solid fa-sliders" style="color: #2563eb;"></i>
+            <span>ตัวกรองทั่วไป</span>
+            <span class="filter-count-badge" id="inmap-filter-badge" style="display:none;">0</span>
+          </button>
+
+          <button type="button" class="map-filter-toggle-btn spec-btn" id="map-spec-filter-toggle-btn" onclick="toggleSpecFilterPanel()" title="กรองราคาและสเปกทรัพย์ (ราคา, เนื้อที่ดิน, พื้นที่ใช้สอย, ราคา/หน่วย, ชั้น, ห้องนอน, ห้องน้ำ, ที่จอดรถ)">
+            <i class="fa-solid fa-ruler-combined" style="color: #8b5cf6;"></i>
+            <span>ราคา & สเปก</span>
+            <span class="filter-count-badge spec-badge" id="inmap-spec-filter-badge" style="display:none;">0</span>
+          </button>
+
+          <!-- In-Map Dedicated Project Selector Pill (Searchable Combobox for All Projects) -->
+          <div class="map-location-group" id="map-project-group" title="เลือก/เลื่อนดูโครงการทั้งหมด และพิมพ์ค้นหาโครงการเพื่อเปรียบเทียบ">
+            <div class="map-loc-item combobox-container" id="combo-container-prj">
+              <i class="fa-solid fa-city" style="color: #059669; font-size: 12px;"></i>
+              <input type="text" id="inmap-project-input" class="inmap-loc-input" placeholder="โครงการ" readonly autocomplete="off" style="cursor: pointer; text-overflow: ellipsis; font-weight: 700;" onclick="toggleCombobox('prj')" />
+              <button type="button" id="inmap-clear-project-btn" class="inmap-clear-btn" style="display: none; margin-left: 2px;" onclick="clearAllSamProjects(event)" title="ล้างโครงการที่เลือก">
+                <i class="fa-solid fa-xmark"></i>
+              </button>
+              <i class="fa-solid fa-chevron-down combobox-chevron" id="combo-chevron-prj" onclick="toggleCombobox('prj')" title="เปิดรายการโครงการ"></i>
+              <div class="combobox-menu" id="combo-menu-prj" style="display: none;">
+                <div class="combobox-header-bar" id="combo-header-bar-prj" style="padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(148,163,184,0.2); background: #f8fafc; flex-shrink: 0;">
+                  <div id="combo-header-title-prj" style="font-size: 11px; font-weight: 800; color: #059669; display: flex; align-items: center; gap: 5px;">
+                    <i class="fa-solid fa-city"></i> โครงการ
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <button type="button" id="combo-clear-btn-prj" onclick="clearAllSamProjects(event)" style="background: none; border: none; color: #ef4444; font-size: 10.5px; font-weight: 600; cursor: pointer; padding: 2px 4px; display: none;" title="ล้างทั้งหมด">ล้าง</button>
+                    <button type="button" onclick="closeAllComboboxes(); if(event){event.stopPropagation();}" style="background: #10b981; border: none; color: #fff; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 3px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;"><i class="fa-solid fa-check" style="font-size: 9px;"></i>เสร็จสิ้น</button>
+                  </div>
+                </div>
+                <div class="combobox-search-box" style="padding: 6px 8px; border-bottom: 1px solid rgba(148,163,184,0.2); background: rgba(248,250,252,0.98); flex-shrink: 0;">
+                  <div style="position: relative; display: flex; align-items: center;">
+                    <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 8px; font-size: 11px; color: #94a3b8; pointer-events: none;"></i>
+                    <input type="text" id="combo-menu-search-prj" placeholder="พิมพ์ค้นหา เช่น ลุมพินี, ไอดิโอ, พฤกษา, ศุภาลัย..." autocomplete="off" oninput="onProjectSearchInput(this.value)" style="width: 100%; box-sizing: border-box; padding: 5px 8px 5px 26px; font-size: 12px; font-weight: 600; border-radius: 6px; border: 1px solid #cbd5e1; outline: none; background: #ffffff; color: #0f172a;" onclick="event.stopPropagation();" onkeydown="if(event.key==='Enter'){event.preventDefault(); event.stopPropagation();}" />
+                  </div>
+                </div>
+                <div id="combo-options-list-prj"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- แผงที่ 1: ตัวกรองทั่วไป -->
+      <div class="map-filter-panel" id="map-filter-panel" style="display: none;">
+        <div class="map-panel-arrow"></div>
+        <div class="filter-panel-inner">
+          <div class="filter-panel-header">
+            <div style="font-weight: 800; font-size: 13px; display: flex; align-items: center; gap: 6px;">
+              <i class="fa-solid fa-sliders" style="color: #2563eb;"></i> ตัวกรองทั่วไป
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button type="button" class="filter-reset-link" onclick="resetGeneralFilters()" title="ล้างเฉพาะตัวกรองในแผงนี้">ล้างตัวกรอง</button>
+              <span style="font-size: 10px; color: #cbd5e1;">|</span>
+              <button type="button" class="filter-reset-link" onclick="resetAllInMapFilters()" style="color: #ef4444;" title="ล้างตัวกรองทุกหมวดทั้งหมด">ล้างทั้งหมด</button>
+            </div>
+          </div>
+
+          <!-- Filter 1: บริษัท -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-building"></i> บริษัท / สถาบันการเงิน</div>
+            <div class="filter-chips-grid" id="filter-company-chips"></div>
+          </div>
+
+          <!-- Filter 1.5: สถานะโครงการ / พิกัด -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-city"></i> สถานะโครงการ / พิกัด</div>
+            <div class="filter-chips-grid">
+              <span class="filter-chip" id="filter-chip-has-proj" onclick="toggleOnlyWithProjectFilter()">
+                <i class="fa-solid fa-building-circle-check" style="margin-right: 4px;"></i><span id="filter-chip-has-proj-txt">มีโครงการ</span>
+              </span>
+              <span class="filter-chip" id="filter-chip-include-centroids" onclick="toggleIncludeCentroidsFilter()" title="รวมทรัพย์ที่ไม่ทราบพิกัดจริง (แสดงด้วยพิกัดประมาณกึ่งกลางตำบล/อำเภอ)">
+                <i class="fa-solid fa-triangle-exclamation" style="margin-right: 4px;"></i><span id="filter-chip-centroids-txt">รวมทรัพย์ไม่ทราบพิกัด</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Filter 2: ประเภททรัพย์สิน -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-house"></i> ประเภททรัพย์สิน</div>
+            <div class="filter-chips-grid" id="filter-type-chips"></div>
+          </div>
+
+          <!-- Filter 3: ประเภทการขาย -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-gavel"></i> ประเภทการขาย</div>
+            <div class="filter-chips-grid" id="filter-sale-chips"></div>
+          </div>
+
+          <!-- Filter 13: อายุวันประกาศ (คงไว้ในตัวกรองทั่วไป) -->
+          <div class="filter-section" style="margin-bottom: 0;">
+            <div class="filter-section-title"><i class="fa-solid fa-calendar-days"></i> อายุวันประกาศ</div>
+            <div class="filter-chips-grid" id="filter-age-chips"></div>
+            <div style="display: flex; align-items: center; gap: 6px; margin-top: 6px;">
+              <input type="number" id="filter-max-age" class="inmap-price-input" placeholder="ไม่เกิน ... วัน (เช่น 60)" oninput="applyInMapFilters()" style="width: 100%;">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- แผงที่ 2: ราคา & สเปก -->
+      <div class="map-filter-panel" id="map-spec-filter-panel" style="display: none;">
+        <div class="map-panel-arrow"></div>
+        <div class="filter-panel-inner">
+          <div class="filter-panel-header">
+            <div style="font-weight: 800; font-size: 13px; display: flex; align-items: center; gap: 6px;">
+              <i class="fa-solid fa-ruler-combined" style="color: #8b5cf6;"></i> ราคา & สเปก
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button type="button" class="filter-reset-link" onclick="resetSpecFilters()" title="ล้างเฉพาะสเปกและราคา">ล้างตัวกรอง</button>
+              <span style="font-size: 10px; color: #cbd5e1;">|</span>
+              <button type="button" class="filter-reset-link" onclick="resetAllInMapFilters()" style="color: #ef4444;" title="ล้างตัวกรองทุกหมวดทั้งหมด">ล้างทั้งหมด</button>
+            </div>
+          </div>
+
+          <!-- Filter 4: ช่วงราคา -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-tags"></i> ช่วงราคา (บาท)</div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <input type="number" id="filter-min-price" class="inmap-price-input" placeholder="ราคาต่ำสุด" oninput="applyInMapFilters()">
+              <span style="font-size: 11px; color: #94a3b8;">-</span>
+              <input type="number" id="filter-max-price" class="inmap-price-input" placeholder="ราคาสูงสุด" oninput="applyInMapFilters()">
+            </div>
+          </div>
+
+          <!-- Filter 5: ขนาดเนื้อที่ดิน (ตร.ว.) -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-vector-square"></i> ขนาดเนื้อที่ดิน (ตร.ว.)</div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <input type="number" id="filter-min-sqw" class="inmap-price-input" placeholder="ต่ำสุด (ตร.ว.)" oninput="applyInMapFilters()">
+              <span style="font-size: 11px; color: #94a3b8;">-</span>
+              <input type="number" id="filter-max-sqw" class="inmap-price-input" placeholder="สูงสุด (ตร.ว.)" oninput="applyInMapFilters()">
+            </div>
+          </div>
+
+          <!-- Filter 6: พื้นที่ใช้สอย (ตร.ม.) -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-ruler-combined"></i> พื้นที่ใช้สอย (ตร.ม.)</div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <input type="number" id="filter-min-sqm" class="inmap-price-input" placeholder="ต่ำสุด (ตร.ม.)" oninput="applyInMapFilters()">
+              <span style="font-size: 11px; color: #94a3b8;">-</span>
+              <input type="number" id="filter-max-sqm" class="inmap-price-input" placeholder="สูงสุด (ตร.ม.)" oninput="applyInMapFilters()">
+            </div>
+          </div>
+
+          <!-- Filter 7: ราคาต่อ ตร.ว. (บาท/ตร.ว.) -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-chart-line"></i> ราคาต่อ ตร.ว. (บาท)</div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <input type="number" id="filter-min-puw" class="inmap-price-input" placeholder="ต่ำสุด (฿/ตร.ว.)" oninput="applyInMapFilters()">
+              <span style="font-size: 11px; color: #94a3b8;">-</span>
+              <input type="number" id="filter-max-puw" class="inmap-price-input" placeholder="สูงสุด (฿/ตร.ว.)" oninput="applyInMapFilters()">
+            </div>
+          </div>
+
+          <!-- Filter 8: ราคาต่อ ตร.ม. (บาท/ตร.ม.) -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-building"></i> ราคาต่อ ตร.ม. (บาท)</div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <input type="number" id="filter-min-pum" class="inmap-price-input" placeholder="ต่ำสุด (฿/ตร.ม.)" oninput="applyInMapFilters()">
+              <span style="font-size: 11px; color: #94a3b8;">-</span>
+              <input type="number" id="filter-max-pum" class="inmap-price-input" placeholder="สูงสุด (฿/ตร.ม.)" oninput="applyInMapFilters()">
+            </div>
+          </div>
+
+          <!-- Filter 9: ชั้น / จำนวนชั้น -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-stairs"></i> ชั้น / จำนวนชั้น</div>
+            <div class="filter-chips-grid" id="filter-floor-chips"></div>
+            <div style="display: flex; align-items: center; gap: 6px; margin-top: 6px;">
+              <input type="number" id="filter-min-floor" class="inmap-price-input" placeholder="ชั้นต่ำสุด" oninput="applyInMapFilters()">
+              <span style="font-size: 11px; color: #94a3b8;">-</span>
+              <input type="number" id="filter-max-floor" class="inmap-price-input" placeholder="ชั้นสูงสุด" oninput="applyInMapFilters()">
+            </div>
+          </div>
+
+          <!-- Filter 10: ห้องนอน -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-bed"></i> ห้องนอน</div>
+            <div class="filter-chips-grid" id="filter-bedroom-chips"></div>
+          </div>
+
+          <!-- Filter 11: ห้องน้ำ -->
+          <div class="filter-section">
+            <div class="filter-section-title"><i class="fa-solid fa-bath"></i> ห้องน้ำ</div>
+            <div class="filter-chips-grid" id="filter-bathroom-chips"></div>
+          </div>
+
+          <!-- Filter 12: ที่จอดรถ -->
+          <div class="filter-section" style="margin-bottom: 0;">
+            <div class="filter-section-title"><i class="fa-solid fa-car"></i> ที่จอดรถ</div>
+            <div class="filter-chips-grid" id="filter-parking-chips"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- In-Map Anchored Confirmation Bubble -->
+    <div id="in-map-confirm-bubble">
+      <div class="bubble-title"><i class="fa-solid fa-location-dot" style="color:#f59e0b;"></i> กำหนดจุดอ้างอิงตรงนี้?</div>
+      <div class="bubble-meta">
+        <div>พิกัด: <b id="bubble-coord-val" style="color:#fef08a;">13.75000, 100.52000</b></div>
+        <div>รัศมีรอบจุด: <b id="bubble-radius-val" style="color:#6ee7b7;">5.0 กม.</b></div>
+      </div>
+      <div class="bubble-actions">
+        <button type="button" class="bubble-btn-confirm" onclick="confirmPendingReferencePoint()"><i class="fa-solid fa-check"></i> ยืนยัน</button>
+        <button type="button" class="bubble-btn-cancel" onclick="cancelPendingReferencePoint()"><i class="fa-solid fa-xmark"></i> ยกเลิก</button>
+      </div>
+    </div>
+    <!-- HTML markers container (kept clean) -->
+    <div id="html-markers-container" style="display:none;"></div>
+    <div id="toast" class="toast"></div>
+
+    <!-- Interactive Property Detail Card Popup -->
+    <div id="property-card">
+      <div class="card-header">
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <div id="card-badge" class="card-badge">SAM</div>
+          <span id="card-pill-age" class="card-unit-pill" style="display:none; font-size:11px; font-weight:700; background:rgba(139,92,246,0.12); color:#8b5cf6; padding:2px 8px; border-radius:9999px; border:1px solid rgba(139,92,246,0.25);"><i class="fa-regular fa-calendar-days" style="margin-right:3px;"></i><span id="card-pill-age-val">-</span></span>
+          <div id="card-centroid-badge" style="display:none; background:#fef3c7; border:1px solid #fde68a; color:#92400e; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:9999px; align-items:center; gap:4px;">
+            <i class="fa-solid fa-triangle-exclamation" style="font-size:10px;"></i> ไม่ทราบพิกัด
+          </div>
+        </div>
+        <button class="card-close-btn" onclick="closePropertyCard()" title="ปิดหน้าต่าง"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <!-- Multi-Asset Duplicate Stack Navigator -->
+      <div id="card-stack-navigator">
+        <div class="card-stack-header">
+          <div class="card-stack-summary" id="card-stack-summary">
+            <i class="fa-solid fa-layer-group" style="color:#0284c7;"></i>
+            <span>พิกัดนี้มี 1 รายการ</span>
+          </div>
+          <div class="card-stack-controls">
+            <button type="button" class="card-stack-nav-btn" onclick="navigateStack(-1)" title="รายการก่อนหน้า"><i class="fa-solid fa-chevron-left"></i></button>
+            <span class="card-stack-counter" id="card-stack-counter">1 / 1</span>
+            <button type="button" class="card-stack-nav-btn" onclick="navigateStack(1)" title="รายการถัดไป"><i class="fa-solid fa-chevron-right"></i></button>
+          </div>
+        </div>
+        <div class="card-stack-chips" id="card-stack-chips"></div>
+        <select id="card-stack-select" class="card-stack-select" onchange="jumpToStackIndex(this.value)"></select>
+      </div>
+      <!-- Centroid warning banner -->
+      <div id="card-centroid-warning" style="display:none; background:#fffbeb; border:1.5px solid #fde68a; border-radius:8px; padding:5px 9px; margin-bottom:8px; font-size:11.5px; color:#b45309; font-weight:700; display:none; align-items:center; gap:5px;">
+        <i class="fa-solid fa-triangle-exclamation" style="color:#d97706;"></i>
+        <span><b>ไม่ทราบพิกัดจริง</b> — แสดงพิกัดประมาณจากจุดกึ่งกลางตำบล/อำเภอ ไม่ใช่ตำแหน่งจริงของทรัพย์</span>
+      </div>
+      <div id="card-title" class="card-title">ชื่อประกาศทรัพย์สิน</div>
+      <div class="card-price-section" style="margin-bottom: 8px;">
+        <div class="card-price-row">
+          <div id="card-price" class="card-price">฿0 บาท</div>
+          <span id="card-pill-puw" class="card-unit-pill" style="display:none; font-size:11px; font-weight:700; background:rgba(16,185,129,0.12); color:#059669; padding:2px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.25); white-space:nowrap;"><i class="fa-solid fa-chart-line" style="margin-right:3px;"></i><span id="card-pill-puw-val">-</span></span>
+          <span id="card-pill-pum" class="card-unit-pill" style="display:none; font-size:11px; font-weight:700; background:rgba(2,132,199,0.12); color:#0284c7; padding:2px 8px; border-radius:6px; border:1px solid rgba(2,132,199,0.25); white-space:nowrap;"><i class="fa-solid fa-building" style="margin-right:3px;"></i><span id="card-pill-pum-val">-</span></span>
+          <span id="card-pill-distance" class="card-unit-pill" style="display:none; font-size:11px; font-weight:700; background:rgba(245,158,11,0.12); color:#d97706; padding:2px 8px; border-radius:6px; border:1px solid rgba(245,158,11,0.25); white-space:nowrap;"><i class="fa-solid fa-location-crosshairs" style="margin-right:3px;"></i><span id="card-pill-dist-val">-</span></span>
+        </div>
+      </div>
+      <div class="card-grid">
+        <span class="card-grid-label"><i class="fa-solid fa-hashtag" style="color: #64748b; margin-right: 4px;"></i>รหัสทรัพย์:</span>
+        <span id="card-id" class="card-grid-val">-</span>
+        <span class="card-grid-label"><i class="fa-solid fa-file-contract" style="color: #64748b; margin-right: 4px;"></i>เลขโฉนด:</span>
+        <span id="card-deed" class="card-grid-val">-</span>
+        <span class="card-grid-label"><i class="fa-solid fa-city" style="color: #059669; margin-right: 4px;"></i>โครงการ:</span>
+        <span id="card-project" class="card-grid-val" style="color: #059669; font-weight: 700;">-</span>
+        <span class="card-grid-label"><i class="fa-solid fa-house-chimney" style="color: #64748b; margin-right: 4px;"></i>ประเภท:</span>
+        <span id="card-type" class="card-grid-val">-</span>
+        <span class="card-grid-label"><i class="fa-solid fa-vector-square" style="color: #64748b; margin-right: 4px;"></i>เนื้อที่:</span>
+        <span id="card-sqw" class="card-grid-val">-</span>
+        <span class="card-grid-label"><i class="fa-solid fa-chart-line" style="color: #64748b; margin-right: 4px;"></i>ราคา/ตร.ว.:</span>
+        <span id="card-puw" class="card-grid-val" style="color:#059669; font-weight:700;">-</span>
+        <span class="card-grid-label"><i class="fa-solid fa-ruler-combined" style="color: #64748b; margin-right: 4px;"></i>พื้นที่ใช้สอย:</span>
+        <span id="card-sqm" class="card-grid-val">-</span>
+        <span class="card-grid-label"><i class="fa-solid fa-building" style="color: #64748b; margin-right: 4px;"></i>ราคา/ตร.ม.:</span>
+        <span id="card-pum" class="card-grid-val" style="color:#0284c7; font-weight:700;">-</span>
+        <span class="card-grid-label"><i class="fa-solid fa-location-dot" style="color: #64748b; margin-right: 4px;"></i>ทำเล:</span>
+        <span id="card-loc" class="card-grid-val">-</span>
+        <span id="card-plaintiff-label" class="card-grid-label" style="display:none;"><i class="fa-solid fa-user-shield" style="color: #64748b; margin-right: 4px;"></i>โจทก์:</span>
+        <span id="card-plaintiff-val" class="card-grid-val" style="display:none;">-</span>
+        <span id="card-sold-date-label" class="card-grid-label" style="display:none;"><i class="fa-regular fa-calendar-check" style="color: #0891b2; margin-right: 4px;"></i>วันที่ขาย:</span>
+        <span id="card-sold-date-val" class="card-grid-val" style="display:none;">-</span>
+        <span id="card-specs-label" class="card-grid-label" style="display:none;"><i class="fa-solid fa-layer-group" style="color: #64748b; margin-right: 4px;"></i>สเปก:</span>
+        <span id="card-specs-val" class="card-grid-val" style="display:none; gap:10px; align-items:center; flex-wrap:wrap;">
+          <span id="card-spec-fl" style="display:none; align-items:center;" title="จำนวนชั้น"><i class="fa-solid fa-stairs" style="color:#6366f1; margin-right:3px;"></i><span id="card-spec-fl-txt"></span></span>
+          <span id="card-spec-bed" style="display:none; align-items:center;" title="ห้องนอน"><i class="fa-solid fa-bed" style="color:#ec4899; margin-right:3px;"></i><span id="card-spec-bed-txt"></span></span>
+          <span id="card-spec-bath" style="display:none; align-items:center;" title="ห้องน้ำ"><i class="fa-solid fa-bath" style="color:#06b6d4; margin-right:3px;"></i><span id="card-spec-bath-txt"></span></span>
+          <span id="card-spec-pkg" style="display:none; align-items:center;" title="ที่จอดรถ"><i class="fa-solid fa-car" style="color:#f59e0b; margin-right:3px;"></i><span id="card-spec-pkg-txt"></span></span>
+        </span>
+        <span id="card-prov" style="display:none;"></span>
+        <span id="card-dist" style="display:none;"></span>
+        <span id="card-subdist" style="display:none;"></span>
+        <span id="card-fl" style="display:none;"></span>
+        <span id="card-bed" style="display:none;"></span>
+        <span id="card-bath" style="display:none;"></span>
+        <span id="card-pkg" style="display:none;"></span>
+        <span id="card-age" style="display:none;"></span>
+      </div>
+      <div class="card-actions" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+        <!-- Row 1: Website Link (or Web + Google Maps when no LandsMaps) -->
+        <div id="card-row-top" style="display:flex; gap:6px; width:100%;">
+          <button id="btn-open-link" class="btn-primary-link" style="flex:1; width:auto; font-size:11.5px; padding:7.5px 8px;" onclick="openPropertyLink()"><i class="fa-solid fa-arrow-up-right-from-square"></i> เปิดดูทรัพย์สิน (เว็บไซต์)</button>
+          <button id="btn-gmap-top" class="btn-secondary-action" style="display:none; flex:1; width:auto; font-size:11.5px; padding:7.5px 6px;" onclick="openGoogleMaps()"><i class="fa-solid fa-map"></i> แผนที่ Google</button>
+        </div>
+
+        <!-- Row 2: LandsMaps + Google Maps (when LandsMaps is available) -->
+        <div id="card-row-led" style="display:none; gap:6px; width:100%;">
+          <button id="btn-led-map" class="btn-primary-link" style="flex:1; width:auto; background:linear-gradient(135deg, #0d9488, #0f766e); color:#ffffff; box-shadow:0 4px 12px rgba(13,148,136,0.35); font-size:11.5px; padding:7.5px 6px;" onclick="openLedMap()"><i class="fa-solid fa-map-location-dot"></i> ดูแปลงที่ดิน (LandsMaps)</button>
+          <button id="btn-gmap" class="btn-secondary-action" style="flex:1; width:auto; font-size:11.5px; padding:7.5px 6px;" onclick="openGoogleMaps()"><i class="fa-solid fa-map"></i> แผนที่ Google</button>
+        </div>
+
+        <!-- Row Project: Filter Project (if project exists) -->
+        <button id="btn-filter-project-card" class="btn-primary-link" style="display:none; background: linear-gradient(135deg, #059669, #0d9488); color: #ffffff; width: 100%; font-size:11.5px; padding:7px 8px; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);" onclick="filterCardProject()"><i class="fa-solid fa-city"></i> ดึงทุกทรัพย์ในโครงการนี้</button>
+
+        <!-- Row Compare & Reference: Always 50/50 together on bottom row! -->
+        <div style="display:flex; gap:6px; width:100%;">
+          <button id="btn-toggle-compare-card" class="btn-compare-toggle" style="flex:1; width:auto; margin-top:0; font-size:11.5px; padding:7.5px 6px;" onclick="toggleCardPropertyComparison()"><i class="fa-regular fa-square-check"></i> ติ๊กเลือกเปรียบเทียบ</button>
+          <button id="btn-set-ref-card" class="btn-primary-link" style="flex:1; width:auto; margin-top:0; background: linear-gradient(135deg, #059669, #047857); color: #ffffff; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3); font-size:11.5px; padding:7.5px 6px;" onclick="setCardAsReferencePoint()"><i class="fa-solid fa-crosshairs"></i> ตั้งจุดอ้างอิง</button>
+        </div>
+
+        <!-- Row Price Center: Benchmark Baseline Direct Comparison -->
+        <button id="btn-set-price-center-card" class="btn-primary-link" style="width:100%; margin-top:0; background: linear-gradient(135deg, #F6BAC0, #f43f5e); color: #ffffff; box-shadow: 0 4px 12px rgba(244, 63, 94, 0.35); font-size:11.5px; padding:7.5px 8px; font-weight:700;" onclick="setCardAsPriceCenter()"><i class="fa-solid fa-scale-balanced"></i> ตั้งศูนย์กลางราคา (เทียบตรง)</button>
+      </div>
+    </div>
+
+    <!-- LandsMaps Auto-Fill Guide Modal -->
+    <div id="lands-helper-modal" class="lands-modal-overlay" onclick="if(event.target===this) closeLandsmapsHelperModal()">
+      <div class="lands-modal-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:1px solid #e2e8f0; padding-bottom:8px;">
+          <div style="font-weight:800; font-size:15px; display:flex; align-items:center; gap:8px;">
+            <i class="fa-solid fa-wand-magic-sparkles" style="color:#0d9488;"></i> วิธีใช้ปุ่มค้นหา LandsMaps อัตโนมัติ (1-Click)
+          </div>
+          <button onclick="closeLandsmapsHelperModal()" style="background:none; border:none; font-size:18px; color:#94a3b8; cursor:pointer;"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <p style="font-size:12.5px; line-height:1.5; margin-bottom:12px; color:#64748b;">
+          เนื่องจากเว็บไซต์กรมที่ดินไม่มี URL รับพิกัดโดยตรง เราจึงสร้าง <b>ปุ่มลัดอัจฉริยะ (Bookmarklet)</b> ให้คุณกดแค่คลิกเดียวบนหน้า LandsMaps แล้วระบบจะ <b>เลือกจังหวัด และอำเภอ ให้อัตโนมัติทันที!</b>
+        </p>
+
+        <div class="lands-step-box">
+          <div style="font-weight:700; color:#0f766e; margin-bottom:6px;"><i class="fa-solid fa-1" style="margin-right:4px;"></i> ติดตั้งปุ่มลัด (ทำครั้งเดียว)</div>
+          <p style="margin:4px 0 8px;"><b>ลากปุ่มสีเขียวด้านล่างนี้</b> ขึ้นไปวางบนแถบบุ๊กมาร์ก (Bookmarks Bar) ของคุณ (กด <code>Ctrl + Shift + B</code> เพื่อเปิดแถบบุ๊กมาร์ก):</p>
+          <div style="text-align:center;">
+            <a id="bookmarklet-link" href="javascript:(function(){var h=window.location.hash.substring(1);var p=new URLSearchParams(h);var prov=decodeURIComponent(p.get('prov')||'').trim();var dist=decodeURIComponent(p.get('dist')||'').trim();var deed=decodeURIComponent(p.get('deed')||'').trim();var cNo=decodeURIComponent(p.get('case')||'').trim();if(!prov&&!dist){prov=prompt('กรุณาระบุชื่อจังหวัด:')||'';dist=prompt('กรุณาระบุชื่ออำเภอ:')||'';if(!prov&&!dist)return;}function clean(s){return(s||'').replace(/^(จังหวัด|จ\.|อำเภอ|อ\.|เขต)/g,'').trim().toLowerCase();}function showBanner(msg,suc){var b=document.getElementById('all-asset-b');if(!b){b=document.createElement('div');b.id='all-asset-b';b.style.position='fixed';b.style.top='16px';b.style.left='50%';b.style.transform='translateX(-50%)';b.style.zIndex='9999999';b.style.padding='10px 22px';b.style.borderRadius='10px';b.style.fontFamily='sans-serif';b.style.fontSize='13px';b.style.fontWeight='bold';b.style.boxShadow='0 10px 25px rgba(0,0,0,0.3)';document.body.appendChild(b);}b.style.backgroundColor=suc?'#059669':'#0284c7';b.style.color='#fff';b.textContent=msg;setTimeout(function(){if(b)b.remove();},5000);}showBanner('NOVA: กำลังเลือก '+(prov?'จ.'+prov:'')+(dist?' อ.'+dist:'')+'...',false);var cP=clean(prov);var cD=clean(dist);var sels=Array.from(document.querySelectorAll('select'));var pSel=sels.find(function(s){var id=(s.id||'').toLowerCase();var n=(s.name||'').toLowerCase();return id.includes('prov')||n.includes('prov')||Array.from(s.options).some(function(o){return o.text.includes('กรุงเทพ')||o.text.includes('จังหวัด');});})||sels[0];if(!pSel){alert('ไม่พบช่องเลือกจังหวัด กรุณารอหน้าเว็บโหลดเสร็จก่อนครับ');return;}var pOpt=Array.from(pSel.options).find(function(o){var t=clean(o.text);return t&&(t===cP||t.includes(cP)||cP.includes(t));});if(pOpt){pSel.value=pOpt.value;pSel.dispatchEvent(new Event('change',{bubbles:true}));if(window.jQuery){window.jQuery(pSel).trigger('change');}}var att=0;var tm=setInterval(function(){att++;var curSels=Array.from(document.querySelectorAll('select'));var dSel=curSels.find(function(s){var id=(s.id||'').toLowerCase();var n=(s.name||'').toLowerCase();return s!==pSel&&(id.includes('amp')||id.includes('dist')||n.includes('amp')||n.includes('dist')||Array.from(s.options).some(function(o){return o.text.includes('อำเภอ')||o.text.includes('เขต');}));})||curSels[1];if(dSel&&dSel.options&&dSel.options.length>1){var dOpt=Array.from(dSel.options).find(function(o){var t=clean(o.text);return t&&(t===cD||t.includes(cD)||cD.includes(t));});if(dOpt){clearInterval(tm);dSel.value=dOpt.value;dSel.dispatchEvent(new Event('change',{bubbles:true}));if(window.jQuery){window.jQuery(dSel).trigger('change');}var deedInp=document.querySelector('input[placeholder*=\'โฉนด\'], input[name*=\'deed\'], input[id*=\'deed\']');if(deed&&deedInp){deedInp.value=deed;deedInp.dispatchEvent(new Event('input',{bubbles:true}));deedInp.dispatchEvent(new Event('change',{bubbles:true}));setTimeout(function(){var btn=Array.from(document.querySelectorAll('button, input[type=\'button\'], a')).find(function(b){return(b.innerText||b.value||'').includes('ค้นหา');});if(btn)btn.click();showBanner('เลือกจังหวัด อำเภอ และค้นหาโฉนด '+deed+' สำเร็จ!',true);},300);}else{if(deedInp)deedInp.focus();showBanner('เลือก '+(prov?'จ.'+prov:'')+(dist?' อ.'+dist:'')+' สำเร็จแล้ว! '+(cNo?'(คดี:'+cNo+')':''),true);}}}if(att>=25){clearInterval(tm);showBanner('กรุณาเลือกอำเภอด้วยตนเอง',false);}},200);})();" class="bookmarklet-drag-pill" title="ลากปุ่มนี้ขึ้นไปปล่อยที่แถบ Bookmarks Bar">
+              <i class="fa-solid fa-arrows-up-down-left-right"></i> <i class="fa-solid fa-location-dot" style="margin-left:4px; margin-right:2px;"></i> ค้นหา LandsMaps ออโต้ (ลากฉันขึ้นแถบบุ๊กมาร์ก)
+            </a>
+          </div>
+          <div style="text-align:center; margin-top:6px;">
+            <button type="button" class="btn-secondary-action" style="font-size:11px;" onclick="copyBookmarkletCode()"><i class="fa-regular fa-copy"></i> หรือคลิกที่นี่เพื่อคัดลอกโค้ดสคริปต์ไปสร้าง Bookmark เอง</button>
+          </div>
+        </div>
+
+        <div class="lands-step-box">
+          <div style="font-weight:700; color:#0f766e; margin-bottom:6px;"><i class="fa-solid fa-2" style="margin-right:4px;"></i> วิธีใช้งานจริง</div>
+          <ol style="margin:4px 0 0 16px; padding:0; line-height:1.6;">
+            <li>คลิกปุ่ม <b>"ดูแปลงที่ดิน (LandsMaps)"</b> บนทรัพย์สินในแดชบอร์ดตามปกติ</li>
+            <li>เมื่อหน้า LandsMaps เปิดขึ้นมา ให้ <b>คลิกปุ่ม "<i class="fa-solid fa-location-dot" style="color:#0d9488;"></i> ค้นหา LandsMaps ออโต้" บนแถบบุ๊กมาร์กของคุณ 1 ครั้ง</b></li>
+            <li>ระบบจะเลือก <b>จังหวัด</b> และ <b>อำเภอ</b> ให้ทันทีใน 1 วินาทีครับ!</li>
+          </ol>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+          <button type="button" class="btn-primary-link" style="padding:8px 20px;" onclick="closeLandsmapsHelperModal()">เข้าใจแล้ว ปิดหน้าต่าง</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Save Reference Coordinate Modal -->
+    <div id="save-coord-modal" class="lands-modal-overlay" onclick="if(event.target===this) closeSaveCoordinateModal()">
+      <div class="lands-modal-card" style="max-width: 440px;">
+        <div class="save-coord-header">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-bookmark" style="color: #10b981; font-size: 17px;"></i>
+            <span style="font-size: 16px; font-weight: 800;">บันทึกพิกัดอ้างอิง</span>
+          </div>
+          <button type="button" onclick="closeSaveCoordinateModal()" style="background: none; border: none; font-size: 16px; color: #94a3b8; cursor: pointer;">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+          <div>
+            <label class="save-coord-label">
+              ชื่อพิกัดอ้างอิง <span style="color: #ef4444;">*</span>
+            </label>
+            <input type="text" id="save-coord-name-input" class="save-coord-input" placeholder="เช่น พิกัดอ้างอิง 1" onkeydown="if(event.key==='Enter') confirmSaveCoordinate()" />
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div>
+              <label class="save-coord-label">
+                <i class="fa-solid fa-location-crosshairs" style="color: #10b981; font-size: 11px;"></i> พิกัด (Lat, Long)
+              </label>
+              <input type="text" id="save-coord-pos-input" class="save-coord-input" readonly />
+            </div>
+            <div>
+              <label class="save-coord-label">
+                <i class="fa-solid fa-circle-dot" style="color: #3b82f6; font-size: 11px;"></i> รัศมีค้นหา (กม.)
+              </label>
+              <input type="number" id="save-coord-radius-input" class="save-coord-input" min="0.05" max="50" step="0.05" value="5.0" />
+            </div>
+          </div>
+
+          <div>
+            <label class="save-coord-label">
+              รายละเอียด / หมายเหตุ (ไม่บังคับ)
+            </label>
+            <textarea id="save-coord-desc-input" class="save-coord-input" style="height: 64px; resize: none;" placeholder="กรอกรายละเอียดช่วยจำ เช่น ใกล้สถานี BTS, ที่ดินแปลงลูกค้า..."></textarea>
+          </div>
+        </div>
+
+        <div class="save-coord-footer" style="justify-content: flex-end; gap: 8px; margin-top: 18px;">
+          <button type="button" class="save-coord-cancel-btn" onclick="closeSaveCoordinateModal()">
+            <i class="fa-solid fa-xmark"></i> ยกเลิก
+          </button>
+          <button type="button" onclick="confirmSaveCoordinate()" style="padding: 7px 16px; border-radius: 8px; border: none; background: #10b981; color: #ffffff; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+            <i class="fa-solid fa-check"></i> บันทึกพิกัด
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manage Saved Coordinates Modal -->
+    <div id="manage-coords-modal" class="lands-modal-overlay" onclick="if(event.target===this) closeManageSavedCoordsModal()">
+      <div class="lands-modal-card" style="max-width: 580px;">
+        <div class="save-coord-header" style="margin-bottom: 14px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-layer-group" style="color: #10b981; font-size: 18px;"></i>
+            <span style="font-size: 16px; font-weight: 800;">จัดการพิกัดอ้างอิงที่บันทึกไว้</span>
+            <span id="manage-coords-count-badge" class="save-coord-count-badge">0 รายการ</span>
+          </div>
+          <button type="button" onclick="closeManageSavedCoordsModal()" style="background: none; border: none; font-size: 16px; color: #94a3b8; cursor: pointer;">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <div id="manage-coords-list-container" style="max-height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px;">
+          <!-- List rendered via JS -->
+        </div>
+
+        <div class="save-coord-footer" style="justify-content: space-between; align-items: center; margin-top: 16px;">
+          <button type="button" onclick="clearAllSavedCoordinates()" id="btn-clear-all-saved-coords" style="padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.08); color: #ef4444; font-size: 11.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
+            <i class="fa-solid fa-trash-can"></i> ลบทั้งหมด
+          </button>
+          <button type="button" onclick="closeManageSavedCoordsModal()" style="padding: 7px 18px; border-radius: 8px; border: none; background: #10b981; color: #ffffff; font-size: 12px; font-weight: 700; cursor: pointer;">
+            ปิดหน้าต่าง
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Right Subbar: Place Search Pill + Basemap Style Switcher -->
+    <div id="top-right-subbar" class="top-right-subbar">
+      <!-- In-Map Place Search (OpenStreetMap Nominatim) -->
+      <div id="place-search-controls" class="place-search-container" title="พิมพ์ค้นหาชื่อสถานที่สำคัญ (เช่น เซ็นทรัล, ม.เกษตร, BTS หมอชิต...)">
+        <div class="place-search-pill" id="place-search-pill">
+          <i class="fa-solid fa-magnifying-glass place-search-icon" id="place-search-icon" onclick="triggerPlaceSearch()" title="คลิกเพื่อค้นหา"></i>
+          <input type="text" id="place-search-input" class="place-search-input" placeholder="ค้นหาสถานที่สำคัญ..." autocomplete="off" oninput="handlePlaceSearchInput(this.value)" onkeydown="handlePlaceSearchKeydown(event)" />
+          <i class="fa-solid fa-spinner fa-spin place-search-spinner" id="place-search-spinner" style="display: none;"></i>
+          <i class="fa-solid fa-xmark place-search-clear" id="place-search-clear" style="display: none;" onclick="clearPlaceSearch()" title="ล้างการค้นหา"></i>
+        </div>
+        <div class="place-search-results" id="place-search-results" style="display: none;"></div>
+      </div>
+
+      <!-- Basemap Style Switcher Controls (Hover Dropdown under Radius Bar) -->
+      <div id="map-style-controls" class="map-style-dropdown">
+        <div class="style-dropdown-trigger" id="style-dropdown-trigger" onclick="toggleStyleDropdown(event)" title="เอาเมาส์ชี้เพื่อเลือกรูปแบบแผนที่">
+          <i class="fa-solid fa-earth-asia style-trigger-icon-base" id="current-style-icon"></i>
+          <span id="current-style-label">Google Hybrid (ดาวเทียม+ชื่อถนน)</span>
+          <i class="fa-solid fa-chevron-down style-trigger-chevron"></i>
+        </div>
+        <div class="style-dropdown-menu" id="style-dropdown-menu">
+          <div class="style-dropdown-header">รูปแบบแผนที่</div>
+          <button type="button" class="style-btn active" id="btn-google-hybrid" onclick="setBasemapStyle('google_hybrid')">
+            <i class="fa-solid fa-earth-asia"></i>
+            <span>Google Hybrid (ดาวเทียม+ชื่อถนน)</span>
+            <i class="fa-solid fa-check style-check-icon"></i>
+          </button>
+          <button type="button" class="style-btn" id="btn-google-roadmap" onclick="setBasemapStyle('google_roadmap')">
+            <i class="fa-solid fa-map-location-dot"></i>
+            <span>Google Maps</span>
+            <i class="fa-solid fa-check style-check-icon"></i>
+          </button>
+          <button type="button" class="style-btn" id="btn-osm" onclick="setBasemapStyle('osm')">
+            <i class="fa-solid fa-globe"></i>
+            <span>OpenStreetMap</span>
+            <i class="fa-solid fa-check style-check-icon"></i>
+          </button>
+          <button type="button" class="style-btn" id="btn-satellite" onclick="setBasemapStyle('satellite')">
+            <i class="fa-solid fa-satellite"></i>
+            <span>ภาพดาวเทียมล้วน ESRI</span>
+            <i class="fa-solid fa-check style-check-icon"></i>
+          </button>
+          <button type="button" class="style-btn" id="btn-voyager" onclick="setBasemapStyle('voyager')">
+            <i class="fa-solid fa-road"></i>
+            <span>แผนที่ถนน ESRI</span>
+            <i class="fa-solid fa-check style-check-icon"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compass / North Arrow Widget -->
+    <div id="map-compass" onclick="resetNorth()" title="เข็มทิศ: ชี้ทิศเหนือ N (คลิกเพื่อปรับหน้าตรงทิศเหนือ)">
+      <div class="compass-dial" id="compass-dial">
+        <span class="compass-letter-n">N</span>
+        <div class="compass-pointer-n"></div>
+        <div class="compass-pointer-s"></div>
+        <div class="compass-pivot"></div>
+      </div>
+    </div>
+
+    <!-- Floating Current Location (GPS) Button -->
+    <button type="button" id="map-locate-btn" onclick="locateCurrentPosition()" title="ตำแหน่งปัจจุบัน (GPS) — คลิกเพื่อปักหมุดจุดอ้างอิงที่ตำแหน่งของคุณ" aria-label="ตำแหน่งปัจจุบัน">
+      <i class="fa-solid fa-location-crosshairs" id="map-locate-icon"></i>
+    </button>
+
+    <!-- Realtime Radius Inspection Lens Controls (Top-Center) -->
+    <div id="map-radius-controls">
+      <!-- Mode Switch: Logo vs Property Type -->
+      <div class="mode-switch-group">
+        <button type="button" class="mode-pill-btn active" id="btn-mode-logo" onclick="setMarkerDisplayMode('logo', this)" title="แสดงหมุดด้วยโลโก้บริษัทของเจ้าของทรัพย์">
+          <i class="fa-solid fa-building"></i> โลโก้บริษัท
+        </button>
+        <button type="button" class="mode-pill-btn" id="btn-mode-type" onclick="setMarkerDisplayMode('type', this)" title="แสดงหมุดด้วยสีแยกตามประเภททรัพย์">
+          <i class="fa-solid fa-house"></i> ประเภททรัพย์
+        </button>
+      </div>
+
+      <div class="radius-sep"></div>
+
+      <!-- Interactive Radius Range Slider (Continuous Smooth Slider from 50m to 20km) -->
+      <div class="radius-slider-box">
+        <div class="radius-slider-top-row">
+          <span class="radius-header-title" style="font-size: 11.5px;"><i class="fa-solid fa-crosshairs" style="color:#10b981; margin-right:4px;"></i>รัศมีตรวจ:</span>
+          <span id="radius-slider-val" class="radius-slider-label" onclick="promptCustomRadius()" title="คลิกเพื่อพิมพ์ระบุรัศมีที่ต้องการ (เช่น 0.05, 0.8, 3.5)" style="cursor:pointer;">5.0 กม.</span>
+        </div>
+        <div class="radius-slider-wrap">
+          <div class="radius-track-ticks">
+            <div class="radius-track-tick" data-val="0.05" style="left: calc(8px + (100% - 16px) * 0.0);"></div>
+            <div class="radius-track-tick" data-val="0.5" style="left: calc(8px + (100% - 16px) * 0.2);"></div>
+            <div class="radius-track-tick" data-val="2" style="left: calc(8px + (100% - 16px) * 0.4);"></div>
+            <div class="radius-track-tick active" data-val="5" style="left: calc(8px + (100% - 16px) * 0.6);"></div>
+            <div class="radius-track-tick" data-val="10" style="left: calc(8px + (100% - 16px) * 0.8);"></div>
+            <div class="radius-track-tick" data-val="20" style="left: calc(8px + (100% - 16px) * 1.0);"></div>
+          </div>
+          <input type="range" id="radius-range-slider" min="0" max="100" step="0.5" value="60" oninput="onContinuousRadiusInput(this.value)" onchange="onContinuousRadiusCommit(this.value)">
+        </div>
+        <div class="radius-ticks-marks">
+          <span class="radius-tick-num" data-val="0.05" style="left: calc(8px + (100% - 16px) * 0.0);" onclick="setInspectionRadius(0.05)" title="50 เมตร">50m</span>
+          <span class="radius-tick-num" data-val="0.5" style="left: calc(8px + (100% - 16px) * 0.2);" onclick="setInspectionRadius(0.5)" title="0.5 กม. (500 ม.)">0.5</span>
+          <span class="radius-tick-num" data-val="2" style="left: calc(8px + (100% - 16px) * 0.4);" onclick="setInspectionRadius(2)" title="2 กม.">2</span>
+          <span class="radius-tick-num active" data-val="5" style="left: calc(8px + (100% - 16px) * 0.6);" onclick="setInspectionRadius(5)" title="5 กม.">5</span>
+          <span class="radius-tick-num" data-val="10" style="left: calc(8px + (100% - 16px) * 0.8);" onclick="setInspectionRadius(10)" title="10 กม.">10</span>
+          <span class="radius-tick-num" data-val="20" style="left: calc(8px + (100% - 16px) * 1.0);" onclick="setInspectionRadius(20)" title="20 กม.">20</span>
+        </div>
+      </div>
+
+      <div class="radius-sep"></div>
+
+      <!-- In-Map Pin Display Mode Toggle (Location vs Radius) -->
+      <div class="map-pin-mode-toggle" id="map-pin-mode-toggle" title="เลือกรูปแบบการแสดงหมุดทรัพย์สิน">
+        <button type="button" class="pin-mode-btn" id="btn-mode-location" onclick="setMapPinMode('location')" title="แสดงหมุดทั้งหมดตามทำเล (จังหวัด / อำเภอ / ตำบล)">
+          <i class="fa-solid fa-map-pin"></i> <span>ตามทำเล</span>
+        </button>
+        <button type="button" class="pin-mode-btn active" id="btn-mode-radius" onclick="setMapPinMode('radius')" title="แสดงหมุดเฉพาะในวงรัศมีรอบจุดอ้างอิง">
+          <i class="fa-solid fa-bullseye"></i> <span>ตามรัศมี</span>
+        </button>
+      </div>
+
+
+      <button type="button" id="btn-clear-ref" class="radius-action-btn" style="display:none;" onclick="clearReferencePoint()" title="ล้างจุดอ้างอิงและซ่อนจุด">
+        <i class="fa-solid fa-rotate-left"></i> ล้างจุด
+      </button>
+    </div>
+
+    <!-- Pending Reference Point Confirmation Bar -->
+    <div id="ref-confirm-bar" class="ref-confirm-bar" style="display:none;">
+      <div class="ref-confirm-text">
+        <i class="fa-solid fa-circle-question" style="color:#f59e0b; font-size:14px;"></i>
+        <span>ต้องการเปลี่ยนจุดอ้างอิงไปที่พิกัด <b id="pending-coord-text" style="color:#fef08a;">13.75, 100.52</b> หรือไม่?</span>
+      </div>
+      <div class="ref-confirm-actions">
+        <button type="button" class="ref-btn-confirm" onclick="confirmPendingReferencePoint()"><i class="fa-solid fa-check"></i> ยืนยันเปลี่ยน</button>
+        <button type="button" class="ref-btn-cancel" onclick="cancelPendingReferencePoint()"><i class="fa-solid fa-xmark"></i> ยกเลิก</button>
+      </div>
+    </div>
+
+    <!-- Floating Comparison Summary Bar -->
+    <div id="floating-compare-bar" class="floating-compare-bar" style="display:none;">
+      <div class="floating-compare-left">
+        <div class="floating-compare-badge">
+          <i class="fa-solid fa-scale-balanced" style="color: #f59e0b; font-size: 15px;"></i>
+          <span id="floating-compare-count" style="font-weight: 800; color: #ffffff;">เลือกเปรียบเทียบ 0 ทรัพย์</span>
+        </div>
+        <div id="floating-compare-chips" style="display:flex; align-items:center; gap:4px; margin-left:6px;"></div>
+      </div>
+      <div class="floating-compare-actions" style="display:flex; align-items:center; gap:6px;">
+        <button type="button" class="btn-floating-scroll" onclick="scrollToComparisonTable()" title="เลื่อนไปดูตารางสรุปเปรียบเทียบ">
+          <i class="fa-solid fa-table-list"></i> ดูตารางสรุป
+        </button>
+        <button type="button" class="btn-floating-clear" onclick="clearAllComparison()" title="ล้างรายการที่เลือกทั้งหมด">
+          <i class="fa-solid fa-xmark"></i> ล้างทั้งหมด
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom-Center Batch Reference Selector Popup (Shown when Batch Reference file is imported) -->
+    <div id="batch-ref-navigator" class="batch-ref-navigator" style="display:none;">
+      <div id="batch-ref-popup-panel" class="batch-ref-popup-panel" style="display:none;">
+        <div class="batch-ref-popup-header">
+          <div class="batch-ref-popup-title">
+            <i class="fa-solid fa-layer-group" style="color:#10b981;"></i>
+            <span>เลือกดูทรัพย์อ้างอิงจากไฟล์นำเข้า</span>
+            <span id="batch-ref-popup-total" class="batch-ref-count-pill">0</span>
+          </div>
+          <button type="button" class="batch-ref-popup-close" onclick="closeBatchRefPopup()" title="ปิดรายการ">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div class="batch-ref-search-wrap">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" id="batch-ref-search-input" class="batch-ref-search-input" placeholder="ค้นหารหัสทรัพย์ / ประเภท / โครงการ / จังหวัด..." autocomplete="off" oninput="filterBatchRefList(this.value)" onkeydown="if(event.key==='Escape') closeBatchRefPopup();" />
+        </div>
+        <div id="batch-ref-list" class="batch-ref-list"></div>
+      </div>
+
+      <div id="batch-ref-bar" class="batch-ref-bar">
+        <button type="button" id="batch-ref-prev-btn" class="batch-ref-nav-btn" onclick="navigateBatchReference(-1)" title="ทรัพย์อ้างอิงก่อนหน้า">
+          <i class="fa-solid fa-chevron-left"></i>
+        </button>
+        <button type="button" id="batch-ref-selector-btn" class="batch-ref-selector-btn" onclick="toggleBatchRefPopup()" title="คลิกเพื่อเปิดรายการเลือกทรัพย์อ้างอิงทั้งหมด">
+          <span class="batch-ref-idx-pill" id="batch-ref-idx-pill">0 / 0</span>
+          <span class="batch-ref-label-wrap">
+            <span class="batch-ref-active-code" id="batch-ref-active-code">เลือกดูทรัพย์อ้างอิง</span>
+            <span class="batch-ref-active-sub" id="batch-ref-active-sub">คลิกเพื่อเลือกจากไฟล์นำเข้า</span>
+          </span>
+          <i class="fa-solid fa-chevron-up batch-ref-chevron" id="batch-ref-chevron"></i>
+        </button>
+        <button type="button" id="batch-ref-next-btn" class="batch-ref-nav-btn" onclick="navigateBatchReference(1)" title="ทรัพย์อ้างอิงถัดไป">
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>
+        <div class="batch-ref-sep"></div>
+        <button type="button" id="batch-ref-lock-type-btn" class="batch-ref-lock-btn active" onclick="toggleBatchRefTypeLock()" title="ล็อกตัวกรองเฉพาะประเภททรัพย์เดียวกันของทรัพย์อ้างอิง">
+          <i class="fa-solid fa-lock" id="batch-ref-lock-icon"></i>
+          <span>ล็อกประเภท</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Legend Overlay inside the Map -->
+    <div id="map-legend">
+      <div class="map-legend-header">
+        <div class="legend-header-left" onclick="setMarkerDisplayMode(markerDisplayMode === 'logo' ? 'type' : 'logo')" style="cursor: pointer;" title="คลิกเพื่อสลับโหมดการแสดงผล (ตามบริษัท ⇄ ตามประเภททรัพย์)">
+          <span id="legend-header-title" class="legend-header-title"><i class="fa-solid fa-building" style="color:#059669; margin-right:5px;"></i>ตามบริษัท</span>
+          <span id="legend-header-total" class="legend-total-badge">0</span>
+          <span style="font-size: 10px; color: #94a3b8; margin-left: 2px;" title="สลับโหมด"><i class="fa-solid fa-repeat"></i></span>
+        </div>
+        <button type="button" class="legend-toggle-collapse-btn" id="legend-toggle-btn" onclick="toggleLegendCollapse()" title="ย่อ/ขยายกล่องสถิติ">
+          <i class="fa-solid fa-chevron-down" id="legend-collapse-icon"></i>
+        </button>
+      </div>
+
+      <div id="legend-body-collapsible">
+        <div id="legend-items-box">
+          LEGEND_ITEMS_PLACEHOLDER
+        </div>
+        <div id="legend-overlap-stat">
+          <i class="fa-solid fa-layer-group" style="color:#0284c7; margin-right:3px;"></i>
+          <span id="legend-overlap-text">กำลังวิเคราะห์พิกัด...</span>
+        </div>
+        <div style="border-top: 1px solid #e2e8f0; margin-top: 6px; padding-top: 6px; font-size: 10px; color: #94a3b8;" id="points-count">กำลังโหลดข้อมูล...</div>
+      </div>
+    </div>
+
+    <!-- Touch-Only Quick Page Scroll Pill (Hidden on Desktop; visible on iPad/Tablets) -->
+    <div id="touch-scroll-pill" aria-label="เลื่อนหน้าเว็บขึ้นลง">
+      <button type="button" class="touch-scroll-btn" onclick="scrollParentPage('top')" title="เลื่อนขึ้นด้านบน">
+        <i class="fa-solid fa-arrow-up"></i><span>ด้านบน</span>
+      </button>
+      <div class="touch-scroll-sep"></div>
+      <button type="button" class="touch-scroll-btn" onclick="scrollParentPage('table')" title="เลื่อนลงไปดูตารางด้านล่าง">
+        <i class="fa-solid fa-arrow-down"></i><span>ตาราง</span>
+      </button>
+    </div>
+
+    <!-- Load local core libraries and shared cache builder (GeoJSON boundaries load non-blockingly in background) -->
+    <script src="/app/static/d3.js"></script>
+    <script src="/app/static/map_cache_builder.js?v=CACHE_BUILDER_VER_PLACEHOLDER"></script>
+    <script src="/app/static/deck.gl.js"></script>
+
+    <!-- Server-injected runtime config & core security helpers -->
+    <script>
+      const csvBase64 = "CSV_BASE64_PLACEHOLDER";
+      const lookupBase64 = "LOOKUP_BASE64_PLACEHOLDER";
+      const customCsvBase64 = "CUSTOM_CSV_BASE64_PLACEHOLDER";
+      const customLookupBase64 = "CUSTOM_LOOKUP_BASE64_PLACEHOLDER";
+      const mapPayloadUrl = "MAP_PAYLOAD_URL_PLACEHOLDER";
+      const dataMtimeToken = "DATA_MTIME_PLACEHOLDER";
+      const cacheBuilderVerToken = "CACHE_BUILDER_VER_PLACEHOLDER";
+
+      let markerDisplayMode = 'logo'; // 'logo' or 'type'
+      const atlasBase64 = "ATLAS_BASE64_PLACEHOLDER";
+      let iconMapping = null;
+      let sortedIconMappingKeys = [];
+      try {
+        const _rawIconMap = ICON_MAPPING_PLACEHOLDER;
+        iconMapping = (typeof _rawIconMap === 'string') ? JSON.parse(_rawIconMap) : _rawIconMap;
+        if (iconMapping && typeof iconMapping === 'object') {
+          sortedIconMappingKeys = Object.keys(iconMapping).sort((a, b) => b.length - a.length);
+        }
+      } catch(e) { iconMapping = null; sortedIconMappingKeys = []; }
+
+      let companyLogos = {};
+      try {
+        companyLogos = COMPANY_LOGOS_PLACEHOLDER;
+      } catch(e) { companyLogos = {}; }
+
+      const companyColors = {
+        "LED": "#0891b2", "LED_SOLD": "#475569", "SAM": "#10b981", "BAM": "#3b82f6", "Chayo555": "#f97316", "Chayo": "#f97316",
+        "GHB": "#ca8a04", "KBANK": "#059669", "KTB": "#0284c7", "SCB": "#7e22ce", "GSB": "#eb1985",
+        "DDproperty": "#a855f7", "Livinginsider": "#14b8a6", "NaYoo": "#8b5cf6", "ZmyHome": "#ec4899", "Baania": "#f59e0b",
+        CUSTOM_COMPANY_COLORS_PLACEHOLDER
+      };
+
+      const _forceFreshReset = !!window.__NOVA_FORCE_FRESH_RESET__;
+      if (_forceFreshReset) {
+        try {
+          if (window.parent && window.parent.location && window.parent.location.search) {
+            const _cleanU = new URL(window.parent.location.href);
+            window.parent.history.replaceState({}, '', _cleanU.origin + _cleanU.pathname);
+          }
+        } catch (_e) {}
+        try {
+          for (let _i = localStorage.length - 1; _i >= 0; _i--) {
+            const _k = localStorage.key(_i);
+            if (_k && _k.startsWith('nova_saved_reference_coords')) {
+              localStorage.removeItem(_k);
+            }
+          }
+        } catch (_e) {}
+      }
+
+      let initRefLatStr = "INIT_REF_LAT_PLACEHOLDER";
+      let initRefLonStr = "INIT_REF_LON_PLACEHOLDER";
+      let initRadiusStr = "INIT_RADIUS_PLACEHOLDER";
+      let initRefIdStr = "INIT_REF_ID_PLACEHOLDER";
+      let initPriceRefIdStr = "INIT_PRICE_REF_ID_PLACEHOLDER";
+      let currentPriceCenterId = "";
+      let currentPriceCenterCompany = "";
+      try {
+        if (initPriceRefIdStr && initPriceRefIdStr !== ("INIT_PRICE_REF_ID_" + "PLACEHOLDER")) {
+          currentPriceCenterId = initPriceRefIdStr.trim();
+        } else if (!_forceFreshReset) {
+          const u = new URL(window.location.href);
+          const pPrice = u.searchParams.get('map_price_ref_id') || (window.parent && new URL(window.parent.location.href).searchParams.get('map_price_ref_id'));
+          if (pPrice) currentPriceCenterId = pPrice.trim();
+        }
+        if (!_forceFreshReset) {
+          const uCo = new URL(window.location.href);
+          const pPriceCo = uCo.searchParams.get('map_price_ref_co') || (window.parent && new URL(window.parent.location.href).searchParams.get('map_price_ref_co'));
+          if (pPriceCo) currentPriceCenterCompany = pPriceCo.trim();
+        }
+      } catch(e) {}
+      const initCompareIdsRaw = INIT_COMPARE_IDS_PLACEHOLDER;
+      let initialCompareIds = [];
+      try {
+        if (Array.isArray(initCompareIdsRaw)) {
+          initialCompareIds = initCompareIdsRaw;
+        } else if (typeof initCompareIdsRaw === 'string' && initCompareIdsRaw && initCompareIdsRaw !== ("INIT_COMPARE_IDS_" + "PLACEHOLDER")) {
+          initialCompareIds = JSON.parse(initCompareIdsRaw);
+        }
+      } catch(e) {}
+      if (!_forceFreshReset && (!initialCompareIds || initialCompareIds.length === 0)) {
+        try {
+          const u = new URL(window.location.href);
+          const pComp = u.searchParams.get('map_compare_ids') || (window.parent && new URL(window.parent.location.href).searchParams.get('map_compare_ids'));
+          if (pComp) {
+            initialCompareIds = pComp.split(',').map(x => x.trim()).filter(Boolean);
+          }
+        } catch(e) {}
+      }
+
+      let selectedComparisonProps = new Map(); // id -> { id, lat, lon, title, price, ... }
+
+      let allProvincesList = [];
+      try {
+        const rawProvs = ALL_PROVINCES_PLACEHOLDER || [];
+        const cleanProvs = rawProvs.map(p => (p || '').toString().trim().replace(/^[,\s.-]+|[,\s.-]+$/g, '')).filter(p => p && p !== '-' && p !== 'ไม่มีข้อมูล' && p !== 'nan' && p !== 'None');
+        allProvincesList = Array.from(new Set(cleanProvs)).sort((a, b) => a.localeCompare(b, 'th'));
+      } catch(e) {
+        allProvincesList = [];
+      }
+      let currentSelectedProv = "CURRENT_PROV_PLACEHOLDER";
+      let currentSelectedDist = "";
+      let currentSelectedSubdist = "";
+      let currentRefId = "";
+
+      try {
+        if (!_forceFreshReset && window.parent) {
+          const u = new URL(window.parent.location.href);
+          if (u.searchParams.get('map_ref_cleared') !== '1') {
+            const rLat = u.searchParams.get('map_ref_lat');
+            const rLon = u.searchParams.get('map_ref_lon');
+            if (!initRefLatStr && rLat && rLat.trim()) initRefLatStr = rLat.trim();
+            if (!initRefLonStr && rLon && rLon.trim()) initRefLonStr = rLon.trim();
+          }
+          const rRad = u.searchParams.get('map_ref_radius');
+          if ((!initRadiusStr || initRadiusStr === '5.0') && rRad && rRad.trim()) initRadiusStr = rRad.trim();
+          const p = u.searchParams.get('map_prov');
+          if (p && p.trim() && p !== '__ALL__') currentSelectedProv = p.trim();
+          const d = u.searchParams.get('map_dist');
+          if (d && d.trim() && d !== '__ALL__') currentSelectedDist = d.trim();
+          const s = u.searchParams.get('map_subdist');
+          if (s && s.trim() && s !== '__ALL__') currentSelectedSubdist = s.trim();
+          const rid = u.searchParams.get('map_ref_id');
+          if (rid && rid.trim()) {
+            currentRefId = rid.trim();
+            if (!initRefIdStr) initRefIdStr = rid.trim();
+          }
+        }
+      } catch(e) {}
+
+      let boundaryGeoJson = null;
+      let districtLabels = [];
+      try {
+        const rawBoundary = BOUNDARY_GEOJSON_PLACEHOLDER;
+        if (rawBoundary && rawBoundary.features && rawBoundary.features.length > 0) {
+          boundaryGeoJson = rawBoundary;
+          districtLabels = (rawBoundary.district_labels || []).map(l => {
+            if (l.name === 'คลองเตย' && (l.lon > 100.565 || l.lat > 13.725)) {
+              return { ...l, lon: 100.5598, lat: 13.71995 };
+            }
+            return l;
+          });
+          boundaryGeoJson.district_labels = districtLabels;
+        }
+      } catch(e) {
+        boundaryGeoJson = null;
+        districtLabels = [];
+      }
+
+      function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function resolveNovaStaticUrl(urlStr) {
+        if (!urlStr) return '';
+        // Split marker so server-side rewrite_static_paths('/app/static/' -> '/nova/app/static/') never rewrites it
+        const STATIC_ROOT = '/' + 'app/static/';
+        let s = String(urlStr).trim();
+        if (/^https?:\/\//i.test(s)) return s;
+        if (s.startsWith('app/static/')) s = '/' + s;
+        const markerIdx = s.indexOf(STATIC_ROOT);
+        if (markerIdx > 0) {
+          s = s.slice(markerIdx);
+        }
+        let basePrefix = '';
+        try {
+          const scripts = document.getElementsByTagName('script');
+          for (let i = 0; i < scripts.length; i++) {
+            const src = scripts[i].getAttribute('src') || '';
+            const idx = src.indexOf(STATIC_ROOT);
+            if (idx > 0) {
+              basePrefix = src.slice(0, idx).replace(/\/+$/, '');
+              break;
+            }
+          }
+          if (!basePrefix && window.parent && window.parent.location && window.parent.location.pathname) {
+            const pPath = window.parent.location.pathname.replace(/\/+$/, '');
+            if (pPath && pPath !== '/' && !pPath.startsWith('/app/') && !pPath.startsWith('/component/')) {
+              basePrefix = pPath;
+            }
+          }
+        } catch (_e) {}
+        if (basePrefix && s.startsWith(STATIC_ROOT)) {
+          return basePrefix + s;
+        }
+        return s;
+      }
+
+      function isSafeNavUrl(urlStr) {
+        if (!urlStr) return false;
+        const trimmed = String(urlStr).trim();
+        if (/^https?:\/\//i.test(trimmed)) return true;
+        if (/^(?:\/[A-Za-z0-9_~+/-]+)?\/app\/static\/led_(?:legal_)?bridge\.html(?:\?.*)?$/i.test(trimmed)) return true;
+        return false;
+      }
+
+      function _itemUniqueKey(it) {
+        if (!it) return null;
+        return (it._uid !== undefined && it._uid !== null) ? it._uid : it;
+      }
+    </script>
+
+    <!-- Modular browser-cached map engine scripts -->
+    <script src="/app/static/map/map_popups_and_basemap.js?v=CACHE_BUILDER_VER_PLACEHOLDER"></script>
+    <script src="/app/static/map/map_search_and_saved.js?v=CACHE_BUILDER_VER_PLACEHOLDER"></script>
+    <script src="/app/static/map/map_layers_and_filters.js?v=CACHE_BUILDER_VER_PLACEHOLDER"></script>
+    <script src="/app/static/map/map_sync_and_init.js?v=CACHE_BUILDER_VER_PLACEHOLDER"></script>
+  </body>
+</html>

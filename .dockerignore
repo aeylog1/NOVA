@@ -1,0 +1,35 @@
+.git
+.github
+.venv
+.vscode
+.pytest_cache
+__pycache__
+**/__pycache__
+*.pyc
+*.bak
+tests
+scratch
+.env
+*.env
+.env.*
+.streamlit/secrets.toml
+users.txt
+all_assets.parquet
+all_asset.parquet
+backup
+backup/**
+backups
+backup Modules
+CSV_Output
+Parquet
+Py Scraper
+scratch
+*.exe
+*.spec
+*.docx
+scraping.log
+logs/*.db*
+static/map_payload_*.gz
+static/map_meta_*.json.gz
+static/map_details_*
+static/tab5_payload_*.gz
