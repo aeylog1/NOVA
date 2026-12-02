@@ -1,0 +1,32 @@
+# NOVA NPA Dashboard - Users (ignored by Git)
+# Format: username:password or username:password:display_name
+# Note: Admin keeps PBKDF2-SHA256 hash; general users can use plain-text e.g. staff01:mypass123:ชื่อ-นามสกุล
+admin:pbkdf2_sha256$260000$ccc60141716e423d4c29f6f3224755d5$58cfdc76fc48eef653980e2cf8a3016f6224890a2d6dedef14d1366f91707b08:Administrator
+user1:user07:User
+pitaya:cp:User
+tipprapa:cp:User
+prasitsak:cp:User
+phimmata:cp:User
+teerapong:Tong1150:User
+thanaphon:1234:User
+thanasit:1111:User
+kotchakorn:5555:User
+prad	:9999:User
+onnarin:Onn@8888:user
+niyom:August52:user
+phongsakorn:02087:user
+eaksit:AA1234:user
+chairat:Nadal65:user
+thawatchai:Tumsam1000:user
+uraiwan:Neng1944:user
+nartnaree:nartnaree:user
+titsawan:1723:user
+kanokrak:Am2513:user
+jaruwan:Toom2907:user
+kitti:Kk457433:user
+siripan:siri007:user
+sripisahn:12345678:user
+watcharaporn:1815:user
+krit:19111984:user
+chonticha:Aa963852:user
+kaittikorn:1234:user
